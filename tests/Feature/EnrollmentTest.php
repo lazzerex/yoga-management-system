@@ -16,6 +16,7 @@ use App\Models\TuitionPlan;
 use App\Models\User;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class EnrollmentTest extends TestCase
@@ -548,6 +549,77 @@ class EnrollmentTest extends TestCase
 
         $this->assertSame(1, $page['props']['sessions'][0]['students']);
         $this->assertSame(1, $page['props']['sessions'][0]['waitlist_count']);
+    }
+
+    public function test_my_classes_waitlist_ranks_do_not_trigger_n_plus_one_queries(): void
+    {
+        [$user, $studentProfile] = $this->member();
+
+        for ($i = 1; $i <= 3; $i++) {
+            $session = ClassSession::factory()->create([
+                'session_date' => now()->addDays($i + 1)->toDateString(),
+                'capacity' => 1,
+            ]);
+            Enrollment::factory()->create(['class_session_id' => $session->id, 'status' => 'booked']);
+            Enrollment::factory()->waitlisted()->create(['class_session_id' => $session->id, 'enrolled_at' => now()->subMinutes(10)]);
+            Enrollment::factory()->waitlisted()->create([
+                'student_profile_id' => $studentProfile->id,
+                'class_session_id' => $session->id,
+                'enrolled_at' => now(),
+            ]);
+        }
+
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $page = $this->actingAs($user)->get('/cms/member/my-classes')->viewData('page');
+        $waitlistQueries = collect(DB::getQueryLog())
+            ->filter(fn (array $q) => ! str_contains($q['query'], 'from "class_sessions"')
+                && str_contains($q['query'], 'from "enrollments"')
+                && in_array('waitlisted', $q['bindings'], true))
+            ->count();
+        DB::disableQueryLog();
+
+        $this->assertSame([2, 2, 2], collect($page['props']['myEnrollments'])->pluck('waitlist_position')->all());
+        $this->assertSame(1, $waitlistQueries);
+    }
+
+    public function test_coach_my_classes_loads_next_sessions_in_a_single_query(): void
+    {
+        $coachUser = User::factory()->create(['role' => 'coach']);
+        $coachProfile = CoachProfile::factory()->create(['user_id' => $coachUser->id]);
+        $room = Room::factory()->create(['capacity' => 25]);
+        $classType = ClassType::factory()->create();
+
+        for ($i = 1; $i <= 3; $i++) {
+            $schedule = ClassSchedule::factory()->create([
+                'coach_profile_id' => $coachProfile->id,
+                'room_id' => $room->id,
+                'branch_id' => $room->branch_id,
+                'class_type_id' => $classType->id,
+                'capacity' => 10,
+            ]);
+            ClassSession::factory()->create([
+                'class_schedule_id' => $schedule->id,
+                'coach_profile_id' => $coachProfile->id,
+                'branch_id' => $schedule->branch_id,
+                'room_id' => $schedule->room_id,
+                'class_type_id' => $schedule->class_type_id,
+                'session_date' => now()->addDays($i)->toDateString(),
+                'capacity' => 10,
+                'status' => 'scheduled',
+            ]);
+        }
+
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $page = $this->actingAs($coachUser)->get('/cms/coach/my-classes')->viewData('page');
+        $sessionQueries = collect(DB::getQueryLog())
+            ->filter(fn (array $q) => str_contains($q['query'], 'from "class_sessions"'))
+            ->count();
+        DB::disableQueryLog();
+
+        $this->assertCount(3, $page['props']['classes']);
+        $this->assertSame(1, $sessionQueries);
     }
 
     /** A member in good standing, so these tests stay about capacity, waitlist and cutoff. */

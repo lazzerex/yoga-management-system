@@ -9,6 +9,7 @@ use App\Models\TuitionPlan;
 use App\Models\User;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class TuitionTest extends TestCase
@@ -282,6 +283,24 @@ class TuitionTest extends TestCase
 
         $this->assertFalse($invoice->isOverdue());
         $this->assertSame('unpaid', $invoice->displayStatus());
+    }
+
+    public function test_paid_amount_reuses_null_with_sum_without_extra_queries(): void
+    {
+        $branch = Branch::factory()->create();
+        $this->invoice(500000, null, $branch);
+        $this->invoice(750000, null, $branch);
+
+        $invoices = Invoice::withSum('recordedPayments', 'amount')->get();
+
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $balances = $invoices->map(fn (Invoice $inv) => $inv->balance())->all();
+        $queries = DB::getQueryLog();
+        DB::disableQueryLog();
+
+        $this->assertSame([500000, 750000], $balances);
+        $this->assertCount(0, $queries);
     }
 
     private function admin(): User
