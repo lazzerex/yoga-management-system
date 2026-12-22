@@ -6,6 +6,7 @@ use App\Models\AiSuggestion;
 use App\Models\LessonPlan;
 use App\Models\User;
 use App\Support\Ai\GeminiClient;
+use Illuminate\Support\Facades\Storage;
 use Spatie\MediaLibrary\MediaCollections\Models\Media;
 
 class ReviewPlanAction
@@ -106,10 +107,14 @@ class ReviewPlanAction
             // The image itself never lands in ai_suggestions: the row records that one went.
             $prompt .= "\nAttached image sent by reviewer opt-in: #".$image->id.' '.$image->file_name;
 
-            $imagePart = ['inline_data' => [
-                'mime_type' => $image->mime_type,
-                'data' => base64_encode(file_get_contents($image->getPath())),
-            ]];
+            $contents = Storage::disk($image->disk)->get($image->getPathRelativeToRoot());
+
+            if ($contents !== null) {
+                $imagePart = ['inline_data' => [
+                    'mime_type' => $image->mime_type,
+                    'data' => base64_encode($contents),
+                ]];
+            }
         }
 
         $system = str_replace(':headings', self::HEADINGS[app()->getLocale()] ?? self::HEADINGS['en'], self::SYSTEM);
