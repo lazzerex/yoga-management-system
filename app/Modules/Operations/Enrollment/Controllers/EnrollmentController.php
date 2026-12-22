@@ -49,14 +49,19 @@ class EnrollmentController extends Controller
                 ->values()
             : collect();
 
-        $waitlistRanks = $myEnrollments
-            ->where('status', 'waitlisted')
-            ->mapWithKeys(fn (Enrollment $e) => [
-                $e->id => Enrollment::where('class_session_id', $e->class_session_id)
-                    ->where('status', 'waitlisted')
-                    ->where('enrolled_at', '<', $e->enrolled_at)
-                    ->count() + 1,
-            ]);
+        $waitlisted = $myEnrollments->where('status', 'waitlisted');
+        $waitlistedBySession = $waitlisted->isNotEmpty()
+            ? Enrollment::whereIn('class_session_id', $waitlisted->pluck('class_session_id')->unique())
+                ->where('status', 'waitlisted')
+                ->get(['class_session_id', 'enrolled_at'])
+                ->groupBy('class_session_id')
+            : collect();
+
+        $waitlistRanks = $waitlisted->mapWithKeys(fn (Enrollment $e) => [
+            $e->id => ($waitlistedBySession->get($e->class_session_id) ?? collect())
+                ->filter(fn (Enrollment $other) => $other->enrolled_at < $e->enrolled_at)
+                ->count() + 1,
+        ]);
 
         return inertia('Member/MyClasses', [
             'myEnrollments' => $myEnrollments->map(function (Enrollment $e) use ($cutoffHours, $waitlistRanks) {

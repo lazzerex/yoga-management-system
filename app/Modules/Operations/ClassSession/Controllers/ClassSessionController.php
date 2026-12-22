@@ -280,8 +280,8 @@ class ClassSessionController extends Controller
                 ->get()
             : collect();
 
-        $rows = $schedules->map(function (ClassSchedule $schedule) {
-            $nextSession = ClassSession::where('class_schedule_id', $schedule->id)
+        $nextSessions = $schedules->isNotEmpty()
+            ? ClassSession::whereIn('class_schedule_id', $schedules->pluck('id'))
                 ->where('status', 'scheduled')
                 ->where('session_date', '>=', now()->toDateString())
                 ->orderBy('session_date')
@@ -290,7 +290,13 @@ class ClassSessionController extends Controller
                     'enrollments as booked_count' => fn ($q) => $q->where('status', 'booked'),
                     'enrollments as waitlisted_count' => fn ($q) => $q->where('status', 'waitlisted'),
                 ])
-                ->first();
+                ->get()
+                ->unique('class_schedule_id')
+                ->keyBy('class_schedule_id')
+            : collect();
+
+        $rows = $schedules->map(function (ClassSchedule $schedule) use ($nextSessions) {
+            $nextSession = $nextSessions->get($schedule->id);
 
             return [
                 'id' => $schedule->id,

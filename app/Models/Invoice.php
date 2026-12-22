@@ -60,8 +60,8 @@ class Invoice extends Model
 
     public function paidAmount(): int
     {
-        if ($this->recorded_payments_sum_amount !== null) {
-            return (int) $this->recorded_payments_sum_amount;
+        if (array_key_exists('recorded_payments_sum_amount', $this->attributes)) {
+            return (int) $this->attributes['recorded_payments_sum_amount'];
         }
 
         if ($this->relationLoaded('payments')) {
