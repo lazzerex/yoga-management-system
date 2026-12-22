@@ -44,4 +44,8 @@ return [
         'timeout' => (int) env('GEMINI_TIMEOUT', 30),
     ],
 
+    'cron' => [
+        'secret' => env('CRON_SECRET'),
+    ],
+
 ];

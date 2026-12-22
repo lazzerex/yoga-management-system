@@ -41,7 +41,7 @@ return [
         // uploads never go on "local": serve => true publishes it at GET /storage/{path}.
         'media' => [
             'driver' => 'local',
-            'root' => storage_path('app/media'),
+            'root' => env('MEDIA_ROOT') ?: storage_path('app/media'),
             'serve' => false,
             'throw' => false,
             'report' => false,

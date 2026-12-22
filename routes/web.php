@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\CronController;
 use App\Modules\Admin\AuditLog\Controllers\AuditLogController;
 use App\Modules\Admin\LoginLog\Controllers\LoginLogController;
 use App\Modules\Admin\Settings\Controllers\SettingsController;
@@ -29,6 +30,10 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', function () {
     return view('welcome');
 });
+
+Route::post('/cron/{job}', CronController::class)
+    ->withoutMiddleware('web')
+    ->name('cron.run');
 
 Route::prefix('cms')->group(function () {
     Route::get('/', function () {
