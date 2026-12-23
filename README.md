@@ -9,12 +9,14 @@
   <img src="https://img.shields.io/badge/Inertia.js-155dfc?style=flat&logo=inertia&logoColor=fff"/>
   <img src="https://img.shields.io/badge/Tailwind_v4-06B6D4?style=flat&logo=tailwindcss&logoColor=white"/>
   <img src="https://img.shields.io/badge/Vite_8-646CFF?style=flat&logo=vite&logoColor=white"/>
-  <img src="https://img.shields.io/badge/MySQL_%2F_TiDB-4479A1?style=flat&logo=mysql&logoColor=white"/>
+  <img src="https://img.shields.io/badge/MySQL-4479A1?style=flat&logo=mysql&logoColor=white"/>
+  <img src="https://img.shields.io/badge/TiDB_Cloud-E30C34?style=flat&logo=tidb&logoColor=white"/>
   <img src="https://img.shields.io/badge/Backblaze_B2-E21E29?style=flat&logo=backblaze&logoColor=white"/>
   <img src="https://img.shields.io/badge/Gemini_AI-8E75B2?style=flat&logo=googlegemini&logoColor=white"/>
   <img src="https://img.shields.io/badge/SMTP-0A66C2?style=flat&logo=minutemailer&logoColor=white"/>
   <img src="https://img.shields.io/badge/Docker-2496ED?style=flat&logo=docker&logoColor=white"/>
   <img src="https://img.shields.io/badge/Render-000000?style=flat&logo=render&logoColor=white"/>
+  <img src="https://img.shields.io/badge/PHPUnit_12-3C9CD7?style=flat&logo=phpunit&logoColor=white"/>
   <img src="https://img.shields.io/badge/PNPM-F69220?style=flat&logo=pnpm&logoColor=white"/>
 </p>
 
