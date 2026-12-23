@@ -4,12 +4,13 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Laravel_13-FF2D20?style=flat&logo=laravel&logoColor=white"/>
-  <img src="https://img.shields.io/badge/PHP_8.3-777BB4?style=flat&logo=php&logoColor=white"/>
+  <img src="https://img.shields.io/badge/PHP_8.4-777BB4?style=flat&logo=php&logoColor=white"/>
   <img src="https://img.shields.io/badge/Vue_3-4FC08D?style=flat&logo=vuedotjs&logoColor=white"/>
   <img src="https://img.shields.io/badge/Inertia.js-155dfc?style=flat&logo=inertia&logoColor=fff"/>
   <img src="https://img.shields.io/badge/Tailwind_v4-06B6D4?style=flat&logo=tailwindcss&logoColor=white"/>
   <img src="https://img.shields.io/badge/Vite_8-646CFF?style=flat&logo=vite&logoColor=white"/>
-  <img src="https://img.shields.io/badge/MySQL-4479A1?style=flat&logo=mysql&logoColor=white"/>
+  <img src="https://img.shields.io/badge/MySQL_%2F_TiDB-4479A1?style=flat&logo=mysql&logoColor=white"/>
+  <img src="https://img.shields.io/badge/Docker-2496ED?style=flat&logo=docker&logoColor=white"/>
   <img src="https://img.shields.io/badge/PNPM-F69220?style=flat&logo=pnpm&logoColor=white"/>
 </p>
 
@@ -30,7 +31,7 @@ assistant that drafts asana sequences.
 - [Roles and authorization](#roles-and-authorization)
 - [Tech stack](#tech-stack)
 - [Getting started](#getting-started)
-- [Demo accounts](#demo-accounts)
+- [Deployment](#deployment)
 - [Notifications, queue and scheduler](#notifications-queue-and-scheduler)
 - [AI lesson-plan assistant](#ai-lesson-plan-assistant)
 - [Testing](#testing)
@@ -137,10 +138,10 @@ admin sees the whole centre.
 
 | Layer | Choice |
 |---|---|
-| Backend | PHP 8.3, Laravel 13 |
+| Backend | PHP 8.4, Laravel 13 |
 | Auth | Laravel Fortify |
 | Permissions | spatie/laravel-permission 8 |
-| Files | spatie/laravel-medialibrary 11 |
+| Files & storage | spatie/laravel-medialibrary 11 with local private disk or S3-compatible object storage (`league/flysystem-aws-s3-v3`, e.g. Backblaze B2 / Cloudflare R2) |
 | PDF | barryvdh/laravel-dompdf 3 |
 | Hooks | tormjens/eventy (menu registry) |
 | Routes in JS | Ziggy |
@@ -149,18 +150,21 @@ admin sees the whole centre.
 | Charts | ApexCharts |
 | i18n | laravel-vue-i18n (English and Vietnamese) |
 | Build | Vite 8, pnpm |
-| Database | MySQL (sqlite in-memory for tests) |
+| Database | MySQL 8 / TiDB Cloud (TLS via `MYSQL_ATTR_SSL_CA`), sqlite in-memory for tests |
+| Mail | Symfony Mailer over SMTP (e.g. Brevo, Resend, Mailtrap) |
+| Scheduler | Laravel Scheduler and optional token-protected HTTP cron endpoint (e.g. cron-job.org) |
 | AI | Google Gemini, called over HTTP with no SDK |
+| Deployment | Docker (multi-stage PHP 8.4 Apache + Node 22 / pnpm), Render |
 | Quality | Pint, PHPUnit 12 |
 
 ## Getting started
 
 ### Prerequisites
 
-- PHP 8.3 or newer
+- PHP 8.4
 - Composer
 - Node.js with **pnpm** (the repo blocks npm in a `preinstall` hook)
-- MySQL 8 or compatible
+- MySQL 8 or TiDB Cloud (MySQL-compatible)
 
 ### Installation
 
@@ -201,18 +205,29 @@ Sign in at `http://127.0.0.1:8000/cms/login`. The whole app lives under `/cms`.
 > every `<env>` pin in `phpunit.xml`, which points the suite at your development database. Run
 > `php artisan config:clear` first. See `AGENTS.md` section 6.
 
-## Demo accounts
+## Deployment
 
-`php artisan migrate --seed` creates the accounts below along with branches, rooms, class types,
-coaches, students, twenty weeks of sessions, enrolments, attendance, lesson plans, invoices and a
-current paid plan for every active member. `coach2` to `coach6` and `member2` to `member43` exist
-too, with the same passwords as their role.
+A multi-stage `Dockerfile` and `docker/` configuration are included for container hosts such as
+Render:
 
-| Role | Username | Password |
-|---|---|---|
-| Admin | `admin` | `Admin@12345` |
-| Coach | `coach` | `Coach@12345` |
-| Member | `member` | `Member@12345` |
+- **Build stages:** PHP 8.4 + Composer (`--no-dev`), Node 22 + pnpm (`vite build`), and a final
+  `php:8.4-apache` runtime with `pdo_mysql`, `gd`, `exif`, `zip`, `intl`, `bcmath`, `opcache`, and
+  system `ca-certificates`.
+- **Startup (`docker/entrypoint.sh`):** binds Apache to `$PORT` (default `10000`), caches config,
+  routes and Blade views, runs `php artisan migrate --force` when `AUTO_MIGRATE=true`, and runs
+  `PermissionSeeder` when `AUTO_SEED_PERMISSIONS=true`.
+- **Database:** connects to MySQL 8 or TiDB Cloud Serverless over TLS by setting
+  `MYSQL_ATTR_SSL_CA=/etc/ssl/certs/ca-certificates.crt`. `DB_NAME` is supported as a fallback if
+  `DB_DATABASE` is unset.
+- **Media storage:** for ephemeral container filesystems, set `MEDIA_DISK=s3` with S3-compatible
+  object storage credentials (such as Backblaze B2 or Cloudflare R2) and
+  `AWS_REQUEST_CHECKSUM_CALCULATION=when_required` / `AWS_RESPONSE_CHECKSUM_VALIDATION=when_required`.
+  For mounted local volumes, set `MEDIA_DISK=media` and `MEDIA_ROOT=/path/to/volume`.
+- **Reverse proxy:** `bootstrap/app.php` trusts proxy headers so HTTPS URLs and session cookies work
+  behind a platform TLS proxy.
+
+`php artisan migrate --seed` populates local development sample data (branches, rooms, class types,
+sessions, invoices, lesson plans and sample users). See `database/seeders/` for the seeder layout.
 
 ## Notifications, queue and scheduler
 
@@ -227,15 +242,27 @@ notify:tuition-due        daily at 08:00   overdue and due-soon invoices
 notify:upcoming-classes   daily at 18:00   tomorrow's classes, to members and coaches
 ```
 
-Both are idempotent for the day, so running twice sends once. To exercise them end to end:
+Both are idempotent for the day, so running twice sends once. To exercise them locally:
 
 ```sh
 php artisan queue:work      # terminal 1
 php artisan schedule:work   # terminal 2
 ```
 
-`MAIL_ALWAYS_TO` in `.env` redirects every outgoing message to a single inbox, which allows the mail
-path to be rehearsed without writing to real members.
+On hosts without a system crontab or background worker daemon, set `QUEUE_CONNECTION=sync` and
+`CRON_SECRET` to enable the stateless HTTP trigger endpoint:
+
+```
+POST /cron/tuition-due
+POST /cron/upcoming-classes
+Authorization: Bearer <CRON_SECRET>
+```
+
+When `CRON_SECRET` is blank, the endpoint returns `404`. Any external scheduler (such as
+cron-job.org) can call those two routes on their daily schedules.
+
+`MAIL_ALWAYS_TO` in `.env` redirects every outgoing message to a single inbox outside production,
+allowing the mail path to be rehearsed without writing to real members.
 
 ## AI lesson-plan assistant
 
@@ -275,7 +302,7 @@ endpoints return 403, so there is no partially enabled state.
 ## Testing
 
 ```sh
-php artisan test        # 375 tests, 1228 assertions
+php artisan test        # 408 tests, 1347 assertions
 vendor/bin/pint         # code style
 ```
 
@@ -347,6 +374,7 @@ database/
   migrations/           37 migrations
   seeders/              permissions, demo data
   factories/
+docker/                 Apache, PHP and entrypoint config for container deploys
 resources/
   css/                  ui.css design system plus per-area stylesheets
   js/Pages/             50 Inertia pages
@@ -354,8 +382,8 @@ resources/
   js/Layouts/           the CMS shell
   views/                the Inertia root template, mail views and PDF templates
 lang/en, lang/vi/       14 namespaces each
-routes/web.php          146 routes
-tests/Feature/          36 test files
+routes/web.php          139 routes
+tests/Feature/          39 test files
 ```
 
 ## Internationalisation
@@ -381,9 +409,10 @@ search and the AI assistant. PDF export was added on top of that set. Week 11 co
 booking, so a member books only on a paid plan, and closed with three rounds of manual acceptance
 testing whose fixes added the week calendars, booking and session codes and bilingual plan names.
 
-Week 12 is the remaining work: query and index optimisation, a security pass, deployment with a
-queue worker, cron and database backups, and the written report. Continuous integration is not yet
-configured. Two-factor sign-in is enabled in Fortify's config but has no setup screen yet, so no
+Week 12 covers optimisation, deployment and wrap-up: N+1 query fixes and containerised cloud
+deployment (Docker/Render, TiDB Cloud, Backblaze B2 / S3 storage and external HTTP cron triggers)
+are in place; remaining work includes a final security pass, automated database backups, CI and the
+written report. Two-factor sign-in is enabled in Fortify's config but has no setup screen yet, so no
 account can turn it on and sign-in never asks for a code.
 
 ## Contributing
